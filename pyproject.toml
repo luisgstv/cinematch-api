@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools==82.0.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cinematch_api"
+version = "0.1.0"
+description = "Backend API for movie discovery and recommendations."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "celery==5.6.3",
+    "Django==6.0.6",
+    "djangorestframework==3.17.1",
+    "pgvector==0.4.2",
+    "psycopg[binary]==3.3.4",
+    "redis==8.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "detect-secrets==1.5.0",
+    "django-stubs==6.0.5",
+    "djangorestframework-stubs==3.17.0",
+    "mypy==2.1.0",
+    "pip-audit==2.10.1",
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "pytest-django==4.12.0",
+    "ruff==0.15.18",
+]
+
+[tool.setuptools.packages.find]
+include = ["config*"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+addopts = "--strict-config --strict-markers --cov=config --cov-report=term-missing --cov-fail-under=90"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = true
+omit = ["manage.py", "config/asgi.py", "config/wsgi.py"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["D", "E", "F", "I", "S", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["mypy_django_plugin.main"]
+strict = true
+exclude = ["build/"]
+
+[tool.django-stubs]
+django_settings_module = "config.settings.test"
+
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*"]
+ignore_missing_imports = true
