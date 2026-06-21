@@ -5,6 +5,7 @@
 __pycache__
 db.sqlite3
 media
+staticfiles/
 
 # Backup files # 
 *.bak 
@@ -94,6 +95,7 @@ coverage.xml
 .python-version 
 
 # celery 
+celerybeat-schedule
 celerybeat-schedule.* 
 
 # SageMath parsed files 
@@ -101,6 +103,8 @@ celerybeat-schedule.*
 
 # Environments 
 .env 
+.env.*
+!.env.example
 .venv 
 env/ 
 venv/ 
@@ -113,6 +117,16 @@ venv.bak/
 
 # mypy 
 .mypy_cache/ 
+.ruff_cache/
+
+# Local credentials, certificates, databases, and dumps
+*.pem
+*.key
+*.crt
+*.sqlite3
+*.dump
+*.sql
+
 
 # Sublime Text # 
 *.tmlanguage.cache 
