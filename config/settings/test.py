@@ -9,6 +9,13 @@ ALLOWED_HOSTS = ["testserver"]
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "cinematch-tests",
+    }
+}
 
 if os.getenv("TEST_DATABASE") != "postgresql":
     DATABASES = {

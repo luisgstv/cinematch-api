@@ -10,6 +10,10 @@ asgiref==3.11.1
     # via django
 ast-serialize==0.5.0
     # via mypy
+attrs==26.1.0
+    # via
+    #   jsonschema
+    #   referencing
 billiard==4.2.4
     # via celery
 boolean-py==5.0
@@ -54,6 +58,7 @@ django==6.0.6
     #   django-stubs
     #   django-stubs-ext
     #   djangorestframework
+    #   drf-spectacular
 django-stubs==6.0.5
     # via
     #   cinematch_api (pyproject.toml)
@@ -61,15 +66,25 @@ django-stubs==6.0.5
 django-stubs-ext==6.0.5
     # via django-stubs
 djangorestframework==3.17.1
-    # via cinematch_api (pyproject.toml)
+    # via
+    #   cinematch_api (pyproject.toml)
+    #   drf-spectacular
 djangorestframework-stubs==3.17.0
+    # via cinematch_api (pyproject.toml)
+drf-spectacular==0.29.0
     # via cinematch_api (pyproject.toml)
 filelock==3.29.4
     # via cachecontrol
 idna==3.18
     # via requests
+inflection==0.5.1
+    # via drf-spectacular
 iniconfig==2.3.0
     # via pytest
+jsonschema==4.26.0
+    # via drf-spectacular
+jsonschema-specifications==2025.9.1
+    # via jsonschema
 kombu==5.6.2
     # via celery
 librt==0.11.0
@@ -138,9 +153,15 @@ pytest-django==4.12.0
 python-dateutil==2.9.0.post0
     # via celery
 pyyaml==6.0.3
-    # via detect-secrets
+    # via
+    #   detect-secrets
+    #   drf-spectacular
 redis==8.0.0
     # via cinematch_api (pyproject.toml)
+referencing==0.37.0
+    # via
+    #   jsonschema
+    #   jsonschema-specifications
 requests==2.34.2
     # via
     #   cachecontrol
@@ -148,6 +169,10 @@ requests==2.34.2
     #   pip-audit
 rich==15.0.0
     # via pip-audit
+rpds-py==2026.5.1
+    # via
+    #   jsonschema
+    #   referencing
 ruff==0.15.18
     # via cinematch_api (pyproject.toml)
 six==1.17.0
@@ -172,6 +197,7 @@ typing-extensions==4.15.0
     #   djangorestframework-stubs
     #   mypy
     #   psycopg
+    #   referencing
 tzdata==2026.2
     # via
     #   django
@@ -180,6 +206,8 @@ tzdata==2026.2
     #   tzlocal
 tzlocal==5.4.3
     # via celery
+uritemplate==4.2.0
+    # via drf-spectacular
 urllib3==2.7.0
     # via requests
 vine==5.1.0

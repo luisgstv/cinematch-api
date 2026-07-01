@@ -1,0 +1,182 @@
+"""Public API tests for account registration and email verification."""
+
+import pytest
+from django.core import mail
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from apps.accounts.models import User
+from apps.accounts.services import EmailVerificationService
+
+pytestmark = pytest.mark.django_db
+
+STRONG_PASSWORD = "S3cure-Cinema-2026!"
+email_verification_service = EmailVerificationService()
+
+
+def _registration_payload(email: str = "fan@example.com") -> dict[str, str]:
+    """Build a valid registration request payload.
+
+    Args:
+        email: Email to include in the request.
+
+    Returns:
+        A complete valid registration payload.
+    """
+    return {"name": "Movie Fan", "email": email, "password": STRONG_PASSWORD}
+
+
+def test_anonymous_user_can_register_without_receiving_sensitive_data() -> None:
+    """Anonymous registration returns only a generic accepted message."""
+    response = APIClient().post(
+        reverse("accounts:register"), _registration_payload(), format="json"
+    )
+
+    assert response.status_code == 202
+    assert set(response.json()) == {"message"}
+    assert "fan@example.com" not in response.content.decode()
+    assert STRONG_PASSWORD not in response.content.decode()
+    user = User.objects.get()
+    assert user.is_active is False
+    assert user.email_verified_at is None
+    assert len(mail.outbox) == 1
+
+
+def test_duplicate_registration_has_indistinguishable_public_response() -> None:
+    """Existing and new emails receive the same registration status and body."""
+    client = APIClient()
+    first = client.post(
+        reverse("accounts:register"), _registration_payload(), format="json"
+    )
+    second = client.post(
+        reverse("accounts:register"),
+        _registration_payload("FAN@EXAMPLE.COM"),
+        format="json",
+    )
+
+    assert second.status_code == first.status_code == 202
+    assert second.json() == first.json()
+    assert User.objects.count() == 1
+
+
+def test_registration_validation_uses_global_error_envelope() -> None:
+    """Invalid fields return stable codes and detailed field validation errors."""
+    response = APIClient().post(
+        reverse("accounts:register"),
+        {"name": "", "email": "invalid", "password": "123"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["message"] == "Invalid request data."
+    assert error["details"]["email"][0]["code"] == "invalid"
+    assert error["details"]["password"][0]["code"] == "min_length"
+    assert User.objects.count() == 0
+
+
+def test_registration_rejects_unknown_fields() -> None:
+    """Undeclared registration fields are rejected instead of silently ignored."""
+    payload = _registration_payload()
+    payload["is_staff"] = "true"
+
+    response = APIClient().post(reverse("accounts:register"), payload, format="json")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["details"]["is_staff"][0]["code"] == ("invalid")
+    assert User.objects.count() == 0
+
+
+def test_registration_rejects_unsupported_methods_with_envelope() -> None:
+    """The registration endpoint exposes POST only and wraps method errors."""
+    response = APIClient().get(reverse("accounts:register"))
+
+    assert response.status_code == 405
+    assert response.json() == {
+        "error": {
+            "code": "method_not_allowed",
+            "message": "Method not allowed.",
+            "details": None,
+        }
+    }
+
+
+def test_registration_is_throttled_after_five_requests_per_ip() -> None:
+    """The sixth registration attempt from one IP is rejected for abuse control."""
+    client = APIClient()
+    for index in range(5):
+        response = client.post(
+            reverse("accounts:register"),
+            _registration_payload(f"fan{index}@example.com"),
+            format="json",
+        )
+        assert response.status_code == 202
+
+    response = client.post(
+        reverse("accounts:register"),
+        _registration_payload("blocked@example.com"),
+        format="json",
+    )
+
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "throttled"
+
+
+def test_valid_token_verifies_and_activates_account() -> None:
+    """The public verification endpoint activates an unverified account."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+
+    response = APIClient().post(
+        reverse("accounts:email-verify"),
+        {"token": email_verification_service.build_token(user)},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"message": "Email verified successfully."}
+    user.refresh_from_db()
+    assert user.is_active is True
+    assert user.email_verified_at is not None
+
+
+def test_invalid_token_returns_generic_verification_error() -> None:
+    """An invalid token reveals no account state or signature diagnostics."""
+    response = APIClient().post(
+        reverse("accounts:email-verify"),
+        {"token": "invalid-token"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "error": {
+            "code": "email_verification_failed",
+            "message": "The verification token is invalid or expired.",
+            "details": None,
+        }
+    }
+
+
+def test_resend_response_does_not_reveal_account_state() -> None:
+    """Resend returns the same response for unverified and missing accounts."""
+    User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    client = APIClient()
+    existing = client.post(
+        reverse("accounts:email-resend"),
+        {"email": "fan@example.com"},
+        format="json",
+    )
+    missing = client.post(
+        reverse("accounts:email-resend"),
+        {"email": "missing@example.com"},
+        format="json",
+    )
+
+    assert existing.status_code == missing.status_code == 202
+    assert existing.json() == missing.json()
+    assert len(mail.outbox) == 1

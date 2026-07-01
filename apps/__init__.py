@@ -1,0 +1,1 @@
+"""CineMatch domain applications."""
