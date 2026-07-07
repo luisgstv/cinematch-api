@@ -277,6 +277,7 @@ def test_refresh_token_returns_a_new_access_token() -> None:
     email_verification_service.verify(
         token=email_verification_service.build_token(user)
     )
+    user.refresh_from_db()
     login = APIClient().post(
         reverse("accounts:login"),
         {"email": "fan@example.com", "password": STRONG_PASSWORD},
@@ -322,3 +323,128 @@ def test_invalid_refresh_token_uses_global_error_envelope() -> None:
         }
     }
     assert "invalid-refresh-token" not in response.content.decode()
+
+
+def test_authenticated_user_can_read_own_profile() -> None:
+    """A JWT-authenticated user can read only the safe profile representation."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(user)
+    )
+    user.refresh_from_db()
+    login = APIClient().post(
+        reverse("accounts:login"),
+        {"email": "fan@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.json()['access']}")
+
+    response = client.get(reverse("me"))
+
+    assert response.status_code == 200
+    assert user.email_verified_at is not None
+    body = response.json()
+    assert body == {
+        "id": str(user.pk),
+        "email": "fan@example.com",
+        "name": "Movie Fan",
+        "email_verified_at": user.email_verified_at.isoformat().replace("+00:00", "Z"),
+        "date_joined": user.date_joined.isoformat().replace("+00:00", "Z"),
+    }
+    assert "password" not in body
+    assert "is_staff" not in body
+    assert "is_superuser" not in body
+
+
+def test_anonymous_user_cannot_read_profile() -> None:
+    """Anonymous requests cannot access the current-user profile endpoint."""
+    response = APIClient().get(reverse("me"))
+
+    assert response.status_code == 401
+    assert response.json() == {
+        "error": {
+            "code": "not_authenticated",
+            "message": "Authentication is required.",
+            "details": None,
+        }
+    }
+
+
+def test_authenticated_user_can_update_name_only() -> None:
+    """A JWT-authenticated user can update their display name and nothing else."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(user)
+    )
+    login = APIClient().post(
+        reverse("accounts:login"),
+        {"email": "fan@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.json()['access']}")
+
+    response = client.patch(reverse("me"), {"name": "Updated Fan"}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Updated Fan"
+    user.refresh_from_db()
+    assert user.name == "Updated Fan"
+    assert user.email == "fan@example.com"
+
+
+def test_profile_update_rejects_forbidden_fields() -> None:
+    """Profile updates reject fields outside the explicit public contract."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(user)
+    )
+    login = APIClient().post(
+        reverse("accounts:login"),
+        {"email": "fan@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.json()['access']}")
+
+    response = client.patch(
+        reverse("me"),
+        {"name": "Updated Fan", "email": "other@example.com", "is_staff": True},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["details"]["email"][0]["code"] == "invalid"
+    assert response.json()["error"]["details"]["is_staff"][0]["code"] == "invalid"
+    user.refresh_from_db()
+    assert user.email == "fan@example.com"
+    assert user.is_staff is False
+
+
+def test_profile_endpoint_rejects_full_update() -> None:
+    """The current-user profile endpoint supports PATCH but not PUT."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(user)
+    )
+    login = APIClient().post(
+        reverse("accounts:login"),
+        {"email": "fan@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.json()['access']}")
+
+    response = client.put(reverse("me"), {"name": "Updated Fan"}, format="json")
+
+    assert response.status_code == 405
+    assert response.json()["error"]["code"] == "method_not_allowed"

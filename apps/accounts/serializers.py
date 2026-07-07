@@ -125,6 +125,23 @@ class TokenPairResponseSerializer(serializers.Serializer[Any]):
     refresh = serializers.CharField()
 
 
+class ProfileOutputSerializer(serializers.ModelSerializer[User]):
+    """Describe the authenticated user's public profile."""
+
+    class Meta:
+        """Select safe profile fields exposed to the authenticated account."""
+
+        model = User
+        fields = ("id", "email", "name", "email_verified_at", "date_joined")
+        read_only_fields = fields
+
+
+class ProfileUpdateInputSerializer(StrictSerializer):
+    """Validate mutable profile fields."""
+
+    name = serializers.CharField(max_length=100, trim_whitespace=True)
+
+
 class AcceptedResponseSerializer(serializers.Serializer[Any]):
     """Describe a generic accepted workflow response."""
 

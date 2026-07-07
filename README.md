@@ -4,8 +4,8 @@ CineMatch API is a backend-only movie discovery and recommendation system built 
 
 The project is being developed incrementally and will include movie ingestion, semantic search, user preferences, and personalized recommendations.
 
-> **Status:** Phase 1 - two-step account registration, JWT login, and token
-> refresh implemented; profile endpoints remain pending.
+> **Status:** Phase 1 - two-step account registration, JWT login, token refresh,
+> and profile endpoints implemented.
 
 ## Stack
 

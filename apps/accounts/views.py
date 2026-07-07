@@ -1,6 +1,6 @@
 """HTTP views for account registration and email verification."""
 
-from typing import Any
+from typing import Any, cast
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import generics, status
@@ -11,12 +11,15 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.views import TokenRefreshView as SimpleJWTTokenRefreshView
 
+from apps.accounts.models import User
 from apps.accounts.serializers import (
     AcceptedResponseSerializer,
     EmailVerificationInputSerializer,
     EmailVerificationResendInputSerializer,
     ErrorResponseSerializer,
     LoginInputSerializer,
+    ProfileOutputSerializer,
+    ProfileUpdateInputSerializer,
     RegistrationInputSerializer,
     SuccessResponseSerializer,
     TokenPairResponseSerializer,
@@ -24,11 +27,13 @@ from apps.accounts.serializers import (
 from apps.accounts.services import (
     EmailVerificationService,
     LoginService,
+    ProfileService,
     RegistrationService,
 )
 
 email_verification_service = EmailVerificationService()
 login_service = LoginService()
+profile_service = ProfileService()
 registration_service = RegistrationService(email_verification_service)
 
 REGISTRATION_ACCEPTED_MESSAGE = "Verification instructions will be sent to this email."
@@ -112,6 +117,96 @@ class LoginView(generics.GenericAPIView[Any]):
         serializer.is_valid(raise_exception=True)
         tokens = login_service.login(**serializer.validated_data)
         return Response({"access": tokens.access, "refresh": tokens.refresh})
+
+
+class CurrentUserProfileView(generics.RetrieveUpdateAPIView[User]):
+    """Retrieve and update the authenticated user's own profile."""
+
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_object(self) -> User:
+        """Return the user authenticated by the current request.
+
+        Returns:
+            The current authenticated user.
+        """
+        return cast(User, self.request.user)
+
+    def get_serializer_class(
+        self,
+    ) -> type[ProfileOutputSerializer] | type[ProfileUpdateInputSerializer]:
+        """Select the input or output serializer for the current operation.
+
+        Returns:
+            The serializer class matching the request method.
+        """
+        if self.request.method == "PATCH":
+            return ProfileUpdateInputSerializer
+        return ProfileOutputSerializer
+
+    @extend_schema(
+        operation_id="me_retrieve",
+        description=(
+            "Return the authenticated user's own profile. The response excludes "
+            "password hashes, tokens, permissions, and administrative flags."
+        ),
+        responses={
+            200: ProfileOutputSerializer,
+            401: OpenApiResponse(
+                ErrorResponseSerializer, description="Authentication is required."
+            ),
+        },
+        tags=["Profile"],
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Return the authenticated user's profile.
+
+        Args:
+            request: Incoming authenticated HTTP request.
+            *args: Positional URL arguments.
+            **kwargs: Keyword URL arguments.
+
+        Returns:
+            The safe public profile representation.
+        """
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="me_partial_update",
+        description=(
+            "Update mutable profile fields for the authenticated user. Only the "
+            "display name can be changed."
+        ),
+        request=ProfileUpdateInputSerializer,
+        responses={
+            200: ProfileOutputSerializer,
+            400: OpenApiResponse(
+                ErrorResponseSerializer, description="Invalid profile data."
+            ),
+            401: OpenApiResponse(
+                ErrorResponseSerializer, description="Authentication is required."
+            ),
+        },
+        tags=["Profile"],
+    )
+    def patch(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Validate and update the authenticated user's profile.
+
+        Args:
+            request: Incoming authenticated HTTP request.
+            *args: Positional URL arguments.
+            **kwargs: Keyword URL arguments.
+
+        Returns:
+            The updated safe public profile representation.
+        """
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = profile_service.update(
+            user=self.get_object(), name=serializer.validated_data["name"]
+        )
+        output = ProfileOutputSerializer(user)
+        return Response(output.data)
 
 
 class RegistrationView(generics.CreateAPIView[Any]):
