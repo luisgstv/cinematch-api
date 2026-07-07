@@ -65,6 +65,10 @@ def _error_code(exc: Exception) -> str:
         codes = exc.get_codes()
         if isinstance(codes, str):
             return codes
+        if isinstance(codes, dict):
+            code = codes.get("code")
+            if isinstance(code, str):
+                return code
     return "request_error"
 
 

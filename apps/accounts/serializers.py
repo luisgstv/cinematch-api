@@ -98,6 +98,33 @@ class EmailVerificationResendInputSerializer(StrictSerializer):
         return User.objects.normalize_email(value)
 
 
+class LoginInputSerializer(StrictSerializer):
+    """Validate the public login payload."""
+
+    email = serializers.EmailField(max_length=254)
+    password = serializers.CharField(
+        max_length=128, trim_whitespace=False, write_only=True
+    )
+
+    def validate_email(self, value: str) -> str:
+        """Canonicalize the login identifier before authentication.
+
+        Args:
+            value: Valid email address supplied by the requester.
+
+        Returns:
+            The normalized authentication identifier.
+        """
+        return User.objects.normalize_email(value)
+
+
+class TokenPairResponseSerializer(serializers.Serializer[Any]):
+    """Describe a JWT pair returned after successful authentication."""
+
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+
+
 class AcceptedResponseSerializer(serializers.Serializer[Any]):
     """Describe a generic accepted workflow response."""
 

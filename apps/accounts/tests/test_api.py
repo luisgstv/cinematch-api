@@ -4,6 +4,7 @@ import pytest
 from django.core import mail
 from django.urls import reverse
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import UntypedToken
 
 from apps.accounts.models import User
 from apps.accounts.services import EmailVerificationService
@@ -180,3 +181,144 @@ def test_resend_response_does_not_reveal_account_state() -> None:
     assert existing.status_code == missing.status_code == 202
     assert existing.json() == missing.json()
     assert len(mail.outbox) == 1
+
+
+def test_verified_user_can_login_and_receive_tokens() -> None:
+    """A verified active account can obtain JWT tokens from the public API."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(user)
+    )
+
+    response = APIClient().post(
+        reverse("accounts:login"),
+        {"email": "FAN@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"access", "refresh"}
+    assert UntypedToken(body["access"])["user_id"] == str(user.pk)
+    assert UntypedToken(body["refresh"])["user_id"] == str(user.pk)
+    assert "fan@example.com" not in response.content.decode()
+    assert STRONG_PASSWORD not in response.content.decode()
+
+
+def test_login_failures_use_the_same_generic_error() -> None:
+    """Invalid, missing, and unverified accounts share one public failure shape."""
+    verified = User.objects.create_user(
+        email="verified@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(verified)
+    )
+    User.objects.create_user(
+        email="unverified@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    client = APIClient()
+
+    wrong_password = client.post(
+        reverse("accounts:login"),
+        {"email": "verified@example.com", "password": "wrong-password"},
+        format="json",
+    )
+    unverified = client.post(
+        reverse("accounts:login"),
+        {"email": "unverified@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+    missing = client.post(
+        reverse("accounts:login"),
+        {"email": "missing@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+
+    expected = {
+        "error": {
+            "code": "authentication_failed",
+            "message": "Unable to log in with the provided credentials.",
+            "details": None,
+        }
+    }
+    assert wrong_password.status_code == unverified.status_code == missing.status_code
+    assert wrong_password.status_code == 401
+    assert wrong_password.json() == unverified.json() == missing.json() == expected
+
+
+def test_login_is_throttled_after_five_requests_per_ip() -> None:
+    """The sixth login attempt from one IP is rejected for abuse control."""
+    client = APIClient()
+    for _ in range(5):
+        response = client.post(
+            reverse("accounts:login"),
+            {"email": "missing@example.com", "password": STRONG_PASSWORD},
+            format="json",
+        )
+        assert response.status_code == 401
+
+    response = client.post(
+        reverse("accounts:login"),
+        {"email": "missing@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "throttled"
+
+
+def test_refresh_token_returns_a_new_access_token() -> None:
+    """A valid refresh token returns fresh tokens and blacklists the old refresh."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(user)
+    )
+    login = APIClient().post(
+        reverse("accounts:login"),
+        {"email": "fan@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+    original_refresh = login.json()["refresh"]
+
+    response = APIClient().post(
+        reverse("accounts:token-refresh"),
+        {"refresh": original_refresh},
+        format="json",
+    )
+    replay = APIClient().post(
+        reverse("accounts:token-refresh"),
+        {"refresh": original_refresh},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert set(response.json()) == {"access", "refresh"}
+    assert UntypedToken(response.json()["access"])["user_id"] == str(user.pk)
+    assert UntypedToken(response.json()["refresh"])["user_id"] == str(user.pk)
+    assert response.json()["refresh"] != original_refresh
+    assert original_refresh not in response.content.decode()
+    assert replay.status_code == 401
+    assert replay.json()["error"]["code"] == "token_not_valid"
+
+
+def test_invalid_refresh_token_uses_global_error_envelope() -> None:
+    """An invalid refresh token returns a safe envelope without token diagnostics."""
+    response = APIClient().post(
+        reverse("accounts:token-refresh"),
+        {"refresh": "invalid-refresh-token"},
+        format="json",
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {
+        "error": {
+            "code": "token_not_valid",
+            "message": "Authentication is required.",
+            "details": None,
+        }
+    }
+    assert "invalid-refresh-token" not in response.content.decode()

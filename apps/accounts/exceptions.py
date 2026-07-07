@@ -1,6 +1,6 @@
 """Public application exceptions for account workflows."""
 
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, AuthenticationFailed
 
 
 class RegistrationFailed(APIException):
@@ -19,3 +19,11 @@ class EmailVerificationFailed(APIException):
     default_code = "email_verification_failed"
     default_detail = "Email verification could not be completed."
     public_message = "The verification token is invalid or expired."
+
+
+class LoginFailed(AuthenticationFailed):
+    """Report failed login without revealing which credential or state failed."""
+
+    default_code = "authentication_failed"
+    default_detail = "Authentication could not be completed."
+    public_message = "Unable to log in with the provided credentials."

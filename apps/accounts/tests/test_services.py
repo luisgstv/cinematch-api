@@ -1,24 +1,41 @@
 """Application service tests for account registration and verification."""
 
 import logging
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+import jwt
 import pytest
+from django.conf import settings
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.test import override_settings
 
-from apps.accounts.exceptions import EmailVerificationFailed
+from apps.accounts.exceptions import EmailVerificationFailed, LoginFailed
 from apps.accounts.models import User
 from apps.accounts.services import (
     EmailVerificationService,
+    LoginService,
     RegistrationService,
 )
 from config.logging import JsonFormatter
 
 pytestmark = pytest.mark.django_db
 email_verification_service = EmailVerificationService()
+login_service = LoginService()
 registration_service = RegistrationService(email_verification_service)
+
+
+def _decode_jwt(token: str) -> dict[str, Any]:
+    """Decode a test JWT using the configured signing key.
+
+    Args:
+        token: Encoded JWT string.
+
+    Returns:
+        The decoded token payload.
+    """
+    return jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
 
 
 def test_registration_service_creates_inactive_user_and_sends_token() -> None:
@@ -196,10 +213,52 @@ def test_resend_only_emails_an_existing_unverified_account() -> None:
     assert len(mail.outbox) == 1
 
 
+def test_login_service_issues_tokens_for_verified_account() -> None:
+    """A verified active account can exchange credentials for JWT tokens."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(user)
+    )
+
+    tokens = login_service.login(
+        email="FAN@example.com", password="S3cure-Cinema-2026!"
+    )
+
+    access = _decode_jwt(tokens.access)
+    refresh = _decode_jwt(tokens.refresh)
+    assert access["user_id"] == str(user.pk)
+    assert refresh["user_id"] == str(user.pk)
+
+
+def test_login_service_rejects_unverified_account_generically() -> None:
+    """An unverified account cannot obtain tokens even with a valid password."""
+    User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+    )
+
+    with pytest.raises(LoginFailed):
+        login_service.login(email="fan@example.com", password="S3cure-Cinema-2026!")
+
+
+def test_login_service_rejects_invalid_password_generically() -> None:
+    """Invalid credentials raise the same domain error used for ineligible accounts."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(user)
+    )
+
+    with pytest.raises(LoginFailed):
+        login_service.login(email="fan@example.com", password="wrong-password")
+
+
 def test_authentication_logs_exclude_email_password_and_token(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Registration and verification events contain no authentication secrets."""
+    """Authentication lifecycle events contain no credentials or token secrets."""
     caplog.set_level(logging.INFO, logger="cinematch.accounts")
     password = "S3cure-Cinema-2026!"
     email = "private@example.com"
@@ -208,10 +267,13 @@ def test_authentication_logs_exclude_email_password_and_token(
     ).user
     token = email_verification_service.build_token(user)
     email_verification_service.verify(token=token)
+    tokens = login_service.login(email=email, password=password)
 
     output = "\n".join(JsonFormatter().format(record) for record in caplog.records)
 
     assert email not in output
     assert password not in output
     assert token not in output
+    assert tokens.access not in output
+    assert tokens.refresh not in output
     assert str(user.pk) in output
