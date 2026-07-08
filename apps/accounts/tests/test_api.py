@@ -11,7 +11,7 @@ from apps.accounts.services import EmailVerificationService
 
 pytestmark = pytest.mark.django_db
 
-STRONG_PASSWORD = "S3cure-Cinema-2026!"
+STRONG_PASSWORD = "S3cure-Cinema-2026!"  # pragma: allowlist secret
 email_verification_service = EmailVerificationService()
 
 
@@ -222,7 +222,10 @@ def test_login_failures_use_the_same_generic_error() -> None:
 
     wrong_password = client.post(
         reverse("accounts:login"),
-        {"email": "verified@example.com", "password": "wrong-password"},
+        {
+            "email": "verified@example.com",
+            "password": "wrong-password",  # pragma: allowlist secret
+        },
         format="json",
     )
     unverified = client.post(

@@ -43,7 +43,7 @@ def test_registration_service_creates_inactive_user_and_sends_token() -> None:
     result = registration_service.register(
         name="Movie Fan",
         email="FAN@EXAMPLE.COM",
-        password="S3cure-Cinema-2026!",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
 
     assert result.created is True
@@ -52,7 +52,7 @@ def test_registration_service_creates_inactive_user_and_sends_token() -> None:
     assert result.user.is_active is False
     assert len(mail.outbox) == 1
     assert mail.outbox[0].to == ["fan@example.com"]
-    assert result.user.password != "S3cure-Cinema-2026!"
+    assert result.user.password != "S3cure-Cinema-2026!"  # pragma: allowlist secret
 
 
 @override_settings(EMAIL_VERIFICATION_CONFIRM_URL="https://app.example.com/verify")
@@ -61,7 +61,7 @@ def test_verification_email_can_include_frontend_confirmation_url() -> None:
     user = registration_service.register(
         name="Movie Fan",
         email="fan@example.com",
-        password="S3cure-Cinema-2026!",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     ).user
 
     parsed_url = urlparse(mail.outbox[0].body.splitlines()[4])
@@ -79,14 +79,14 @@ def test_duplicate_registration_preserves_original_account_and_resends() -> None
     original = registration_service.register(
         name="Original Name",
         email="fan@example.com",
-        password="S3cure-Cinema-2026!",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     ).user
     original_password = original.password
 
     result = registration_service.register(
         name="Replacement Name",
         email="FAN@example.com",
-        password="An0ther-Secure-2026!",
+        password="An0ther-Secure-2026!",  # pragma: allowlist secret
     )
     original.refresh_from_db()
 
@@ -100,14 +100,16 @@ def test_duplicate_registration_preserves_original_account_and_resends() -> None
 def test_duplicate_verified_registration_sends_no_email() -> None:
     """A verified account is neither modified nor emailed by duplicate registration."""
     user = User.objects.create_superuser(
-        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+        email="fan@example.com",
+        name="Movie Fan",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
     mail.outbox.clear()
 
     result = registration_service.register(
         name="Other Name",
         email="fan@example.com",
-        password="An0ther-Secure-2026!",
+        password="An0ther-Secure-2026!",  # pragma: allowlist secret
     )
 
     assert result.user == user
@@ -120,7 +122,9 @@ def test_registration_service_enforces_django_password_policy() -> None:
     """Direct service callers cannot bypass the configured password validators."""
     with pytest.raises(ValidationError):
         registration_service.register(
-            name="Movie Fan", email="fan@example.com", password="password"
+            name="Movie Fan",
+            email="fan@example.com",
+            password="password",  # pragma: allowlist secret
         )
 
     assert User.objects.count() == 0
@@ -130,7 +134,9 @@ def test_registration_service_enforces_django_password_policy() -> None:
 def test_email_verification_activates_account() -> None:
     """A valid signed token timestamps verification and enables authentication."""
     user = User.objects.create_user(
-        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+        email="fan@example.com",
+        name="Movie Fan",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
 
     verified = email_verification_service.verify(
@@ -144,7 +150,9 @@ def test_email_verification_activates_account() -> None:
 def test_email_verification_is_idempotent_without_reactivating_suspension() -> None:
     """Token replay succeeds but cannot reactivate an already verified suspension."""
     user = User.objects.create_user(
-        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+        email="fan@example.com",
+        name="Movie Fan",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
     token = email_verification_service.build_token(user)
     email_verification_service.verify(token=token)
@@ -161,7 +169,9 @@ def test_email_verification_is_idempotent_without_reactivating_suspension() -> N
 def test_expired_email_verification_token_is_rejected() -> None:
     """A token older than the configured lifetime cannot activate its account."""
     user = User.objects.create_user(
-        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+        email="fan@example.com",
+        name="Movie Fan",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
     token = email_verification_service.build_token(user)
 
@@ -182,7 +192,9 @@ def test_invalid_email_verification_token_is_rejected() -> None:
 def test_email_change_invalidates_previously_issued_token() -> None:
     """A token issued for an old address cannot verify a changed account email."""
     user = User.objects.create_user(
-        email="old@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+        email="old@example.com",
+        name="Movie Fan",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
     token = email_verification_service.build_token(user)
     user.email = "new@example.com"
@@ -199,7 +211,9 @@ def test_email_change_invalidates_previously_issued_token() -> None:
 def test_resend_only_emails_an_existing_unverified_account() -> None:
     """Resend reports an internal boolean but sends only for eligible accounts."""
     user = User.objects.create_user(
-        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+        email="fan@example.com",
+        name="Movie Fan",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
 
     assert registration_service.resend_verification(email="FAN@example.com") is True
@@ -216,14 +230,17 @@ def test_resend_only_emails_an_existing_unverified_account() -> None:
 def test_login_service_issues_tokens_for_verified_account() -> None:
     """A verified active account can exchange credentials for JWT tokens."""
     user = User.objects.create_user(
-        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+        email="fan@example.com",
+        name="Movie Fan",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
     email_verification_service.verify(
         token=email_verification_service.build_token(user)
     )
 
     tokens = login_service.login(
-        email="FAN@example.com", password="S3cure-Cinema-2026!"
+        email="FAN@example.com",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
 
     access = _decode_jwt(tokens.access)
@@ -235,24 +252,34 @@ def test_login_service_issues_tokens_for_verified_account() -> None:
 def test_login_service_rejects_unverified_account_generically() -> None:
     """An unverified account cannot obtain tokens even with a valid password."""
     User.objects.create_user(
-        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+        email="fan@example.com",
+        name="Movie Fan",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
 
     with pytest.raises(LoginFailed):
-        login_service.login(email="fan@example.com", password="S3cure-Cinema-2026!")
+        login_service.login(
+            email="fan@example.com",
+            password="S3cure-Cinema-2026!",  # pragma: allowlist secret
+        )
 
 
 def test_login_service_rejects_invalid_password_generically() -> None:
     """Invalid credentials raise the same domain error used for ineligible accounts."""
     user = User.objects.create_user(
-        email="fan@example.com", name="Movie Fan", password="S3cure-Cinema-2026!"
+        email="fan@example.com",
+        name="Movie Fan",
+        password="S3cure-Cinema-2026!",  # pragma: allowlist secret
     )
     email_verification_service.verify(
         token=email_verification_service.build_token(user)
     )
 
     with pytest.raises(LoginFailed):
-        login_service.login(email="fan@example.com", password="wrong-password")
+        login_service.login(
+            email="fan@example.com",
+            password="wrong-password",  # pragma: allowlist secret
+        )
 
 
 def test_authentication_logs_exclude_email_password_and_token(
@@ -260,7 +287,7 @@ def test_authentication_logs_exclude_email_password_and_token(
 ) -> None:
     """Authentication lifecycle events contain no credentials or token secrets."""
     caplog.set_level(logging.INFO, logger="cinematch.accounts")
-    password = "S3cure-Cinema-2026!"
+    password = "S3cure-Cinema-2026!"  # pragma: allowlist secret
     email = "private@example.com"
     user = registration_service.register(
         name="Private Fan", email=email, password=password
