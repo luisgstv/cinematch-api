@@ -325,6 +325,47 @@ def test_invalid_refresh_token_uses_global_error_envelope() -> None:
     assert "invalid-refresh-token" not in response.content.decode()
 
 
+def test_authenticated_user_can_logout_by_blacklisting_refresh_token() -> None:
+    """Logout revokes the supplied refresh token and returns no sensitive body."""
+    user = User.objects.create_user(
+        email="fan@example.com", name="Movie Fan", password=STRONG_PASSWORD
+    )
+    email_verification_service.verify(
+        token=email_verification_service.build_token(user)
+    )
+    login = APIClient().post(
+        reverse("accounts:login"),
+        {"email": "fan@example.com", "password": STRONG_PASSWORD},
+        format="json",
+    )
+    access_token = login.json()["access"]
+    refresh_token = login.json()["refresh"]
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+
+    response = client.post(
+        reverse("accounts:logout"), {"refresh": refresh_token}, format="json"
+    )
+    refresh = APIClient().post(
+        reverse("accounts:token-refresh"), {"refresh": refresh_token}, format="json"
+    )
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert refresh.status_code == 401
+    assert refresh.json()["error"]["code"] == "token_not_valid"
+
+
+def test_logout_requires_authentication() -> None:
+    """Anonymous users cannot submit refresh tokens to the logout endpoint."""
+    response = APIClient().post(
+        reverse("accounts:logout"), {"refresh": "invalid-token"}, format="json"
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "not_authenticated"
+
+
 def test_authenticated_user_can_read_own_profile() -> None:
     """A JWT-authenticated user can read only the safe profile representation."""
     user = User.objects.create_user(

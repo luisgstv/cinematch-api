@@ -18,6 +18,7 @@ from apps.accounts.serializers import (
     EmailVerificationResendInputSerializer,
     ErrorResponseSerializer,
     LoginInputSerializer,
+    LogoutInputSerializer,
     ProfileOutputSerializer,
     ProfileUpdateInputSerializer,
     RegistrationInputSerializer,
@@ -27,12 +28,14 @@ from apps.accounts.serializers import (
 from apps.accounts.services import (
     EmailVerificationService,
     LoginService,
+    LogoutService,
     ProfileService,
     RegistrationService,
 )
 
 email_verification_service = EmailVerificationService()
 login_service = LoginService()
+logout_service = LogoutService()
 profile_service = ProfileService()
 registration_service = RegistrationService(email_verification_service)
 
@@ -117,6 +120,47 @@ class LoginView(generics.GenericAPIView[Any]):
         serializer.is_valid(raise_exception=True)
         tokens = login_service.login(**serializer.validated_data)
         return Response({"access": tokens.access, "refresh": tokens.refresh})
+
+
+class LogoutView(generics.GenericAPIView[Any]):
+    """Revoke a refresh token for an authenticated user."""
+
+    serializer_class = LogoutInputSerializer
+
+    @extend_schema(
+        operation_id="auth_logout",
+        description=(
+            "Allow an authenticated user to revoke a refresh token by adding it "
+            "to the JWT blacklist. The access token used for this request remains "
+            "valid until its normal expiration."
+        ),
+        request=LogoutInputSerializer,
+        responses={
+            204: None,
+            400: OpenApiResponse(
+                ErrorResponseSerializer, description="Invalid logout payload."
+            ),
+            401: OpenApiResponse(
+                ErrorResponseSerializer, description="Authentication is required."
+            ),
+        },
+        tags=["Authentication"],
+    )
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Validate and revoke a refresh token.
+
+        Args:
+            request: Incoming authenticated HTTP request.
+            *args: Positional URL arguments.
+            **kwargs: Keyword URL arguments.
+
+        Returns:
+            An empty response after the refresh token is blacklisted.
+        """
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        logout_service.logout(refresh_token=serializer.validated_data["refresh"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class CurrentUserProfileView(generics.RetrieveUpdateAPIView[User]):

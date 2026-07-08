@@ -118,6 +118,12 @@ class LoginInputSerializer(StrictSerializer):
         return User.objects.normalize_email(value)
 
 
+class LogoutInputSerializer(StrictSerializer):
+    """Validate the logout payload containing a refresh token to revoke."""
+
+    refresh = serializers.CharField(max_length=2048, trim_whitespace=True)
+
+
 class TokenPairResponseSerializer(serializers.Serializer[Any]):
     """Describe a JWT pair returned after successful authentication."""
 
