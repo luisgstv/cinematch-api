@@ -12,6 +12,8 @@ dependencies = [
     "celery==5.6.3",
     "Django==6.0.6",
     "djangorestframework==3.17.1",
+    "djangorestframework-simplejwt==5.5.1",
+    "drf-spectacular==0.29.0",
     "pgvector==0.4.2",
     "psycopg[binary]==3.3.4",
     "redis==8.0.0",
@@ -31,12 +33,12 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["config*"]
+include = ["apps*", "config*"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
-addopts = "--strict-config --strict-markers --cov=config --cov-report=term-missing --cov-fail-under=90"
-testpaths = ["tests"]
+addopts = "--strict-config --strict-markers --cov=apps --cov=config --cov-report=term-missing --cov-fail-under=90"
+testpaths = ["apps", "tests"]
 
 [tool.coverage.run]
 branch = true
@@ -50,7 +52,8 @@ line-length = 88
 select = ["D", "E", "F", "I", "S", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101"]
+"**/migrations/*.py" = ["D100", "D101", "E501"]
+"**/tests/*.py" = ["S101", "S105", "S106"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

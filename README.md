@@ -4,7 +4,8 @@ CineMatch API is a backend-only movie discovery and recommendation system built 
 
 The project is being developed incrementally and will include movie ingestion, semantic search, user preferences, and personalized recommendations.
 
-> **Status:** Phase 0 - project foundation.
+> **Status:** Phase 1 - two-step account registration, JWT login, token refresh,
+> logout, and profile endpoints implemented.
 
 ## Stack
 
@@ -23,6 +24,8 @@ docker compose up --build
 ```
 
 The Django admin is available at `http://127.0.0.1:8000/admin/`.
+The Swagger UI is available to administrator users at
+`http://127.0.0.1:8000/api/docs/`.
 
 ```powershell
 docker compose down
@@ -42,7 +45,7 @@ python -m pip install -r requirements-dev.lock
 ```powershell
 ruff format --check .
 ruff check .
-mypy config tests manage.py
+mypy apps config tests manage.py
 pytest
 python manage.py check
 ```
